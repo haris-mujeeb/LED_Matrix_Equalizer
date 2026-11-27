@@ -1,0 +1,2 @@
+{ "name": "MatrixLayout", "version": "0.1.0",
+  "description": "Pure XY -> LED index mapping for tiled LED panels (host-testable)" }

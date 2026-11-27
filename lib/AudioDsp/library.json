@@ -1,0 +1,2 @@
+{ "name": "AudioDsp", "version": "0.1.0",
+  "description": "FFT, windowing, INMP441 sample conversion and band spectrum analyser (host-testable)" }

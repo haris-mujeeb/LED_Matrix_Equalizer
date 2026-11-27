@@ -1,0 +1,2 @@
+{ "name": "Graphics", "version": "0.1.0",
+  "description": "Framebuffer + colour helpers, independent of any LED library (host-testable)" }

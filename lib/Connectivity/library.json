@@ -1,0 +1,3 @@
+{ "name": "Connectivity", "version": "0.1.0",
+  "description": "Wi-Fi station with auto-reconnect + ArduinoOTA service",
+  "platforms": "espressif32", "frameworks": "arduino" }

@@ -1,0 +1,2 @@
+{ "name": "Button", "version": "0.1.0",
+  "description": "Debounce + short/long press detection, hardware-agnostic (host-testable)" }

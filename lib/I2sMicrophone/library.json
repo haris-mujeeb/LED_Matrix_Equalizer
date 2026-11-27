@@ -1,0 +1,4 @@
+{ "name": "I2sMicrophone", "version": "0.1.0",
+  "description": "INMP441 I2S microphone driver for ESP32-C3",
+  "platforms": "espressif32", "frameworks": "arduino",
+  "dependencies": [ { "name": "AudioDsp" } ] }

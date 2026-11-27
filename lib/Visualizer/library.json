@@ -1,0 +1,3 @@
+{ "name": "Visualizer", "version": "0.1.0",
+  "description": "Renders equaliser bars, idle animations and OTA progress into a FrameBuffer (host-testable)",
+  "dependencies": [ { "name": "Graphics" } ] }

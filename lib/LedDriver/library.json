@@ -1,0 +1,4 @@
+{ "name": "LedDriver", "version": "0.1.0",
+  "description": "Pushes a FrameBuffer to WS2812B panels via FastLED",
+  "platforms": "espressif32", "frameworks": "arduino",
+  "dependencies": [ { "name": "Graphics" }, { "name": "MatrixLayout" } ] }
