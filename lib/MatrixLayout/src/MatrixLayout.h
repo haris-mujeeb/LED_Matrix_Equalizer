@@ -10,8 +10,12 @@ struct MatrixLayoutConfig {
   uint8_t panelsY = 1;
   bool serpentineInPanel = false;  // rows inside a panel zig-zag
   bool serpentinePanels = false;   // panel chain zig-zags row by row
-  bool flipX = false;
+  bool flipX = false;              // mirror the whole display
   bool flipY = false;
+  // Mirror inside every panel (the panel chain is unchanged). Both true = each
+  // panel's first LED is at its bottom-right corner (panel rotated 180 deg).
+  bool panelFlipX = false;
+  bool panelFlipY = false;
 };
 
 class MatrixLayout {

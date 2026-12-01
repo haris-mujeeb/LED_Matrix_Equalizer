@@ -15,7 +15,9 @@ int32_t MatrixLayout::index(int x, int y) const {
   const int panelRow = y / ph;
   int panelCol = x / pw;
   int lx = x % pw;
-  const int ly = y % ph;
+  int ly = y % ph;
+  if (cfg_.panelFlipX) lx = pw - 1 - lx;
+  if (cfg_.panelFlipY) ly = ph - 1 - ly;
 
   if (cfg_.serpentinePanels && (panelRow & 1)) panelCol = cfg_.panelsX - 1 - panelCol;
   if (cfg_.serpentineInPanel && (ly & 1)) lx = pw - 1 - lx;

@@ -1,0 +1,3 @@
+{ "name": "Effects", "version": "0.1.0",
+  "description": "Selectable RGB animations and microphone-reactive effects drawn into a FrameBuffer (host-testable)",
+  "dependencies": [ { "name": "Graphics" }, { "name": "Visualizer" } ] }

@@ -1,0 +1,3 @@
+{ "name": "WebControl", "version": "0.1.0",
+  "description": "HTTP control page + command API on the ESP32 WebServer",
+  "platforms": "espressif32", "frameworks": "arduino" }

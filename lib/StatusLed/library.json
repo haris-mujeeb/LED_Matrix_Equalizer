@@ -1,0 +1,2 @@
+{ "name": "StatusLed", "version": "0.1.0",
+  "description": "Blink patterns for the on-board status LED, hardware-agnostic (host-testable)" }

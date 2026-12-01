@@ -1,0 +1,3 @@
+{ "name": "Commands", "version": "0.1.0",
+  "description": "Text command parser shared by USB serial and the web API (host-testable)",
+  "dependencies": [ { "name": "ModeManager" } ] }

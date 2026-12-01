@@ -20,6 +20,8 @@ static MatrixLayoutConfig layoutCfg() {
   c.serpentinePanels = cfg::PANEL_CHAIN_SERPENTINE;
   c.flipX = cfg::FLIP_X;
   c.flipY = cfg::FLIP_Y;
+  c.panelFlipX = cfg::PANEL_FLIP_X;
+  c.panelFlipY = cfg::PANEL_FLIP_Y;
   return c;
 }
 

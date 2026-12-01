@@ -30,6 +30,7 @@ hardware dependencies, so their unit tests run on your PC in seconds.
 | I2S WS (LRCLK) | **GPIO 5** | INMP441 WS |
 | I2S SD (data) | **GPIO 6** | INMP441 SD |
 | Mode button | **GPIO 9** | On-board BOOT button (active low) |
+| Status LED | **GPIO 8** | On-board blue LED (active low, already on the board) |
 | — | 3V3 | INMP441 VDD |
 | — | GND | INMP441 GND **and** L/R (→ left channel) |
 | — | GND | Panel GND (common ground with ESP32 is mandatory) |
@@ -67,11 +68,15 @@ LED_Matrix_Equalizer/
 │   ├── Graphics/           Rgb, HSV, FrameBuffer                             [pure]
 │   ├── AudioDsp/           FFT, Hann window, INMP441 conversion, SpectrumAnalyzer [pure]
 │   ├── Visualizer/         equalizer bars + peak dots, rainbow, test/progress patterns [pure]
-│   ├── ModeManager/        mode state machine + OTA override                 [pure]
+│   ├── Effects/            selectable animations + mic-reactive effects      [pure]
+│   ├── ModeManager/        mode, effect per mode, brightness, speed, OTA    [pure]
+│   ├── Commands/           text commands shared by USB serial + web API     [pure]
 │   ├── Button/             debouncer, short/long press                      [pure]
+│   ├── StatusLed/          on-board LED blink patterns (health/error codes) [pure]
 │   ├── LedDriver/          FrameBuffer → FastLED → WS2812B                  [hardware]
 │   ├── I2sMicrophone/      INMP441 over I2S (IDF 4.x and 5.x APIs)           [hardware]
-│   └── Connectivity/       Wi-Fi with auto-reconnect + ArduinoOTA          [hardware]
+│   ├── Connectivity/       Wi-Fi with auto-reconnect + ArduinoOTA          [hardware]
+│   └── WebControl/         web control page + HTTP command API             [hardware]
 └── test/
     ├── native/             host unit tests (Unity) – one folder per pure module
     └── embedded/           on-device tests – one per hardware block + full pipeline
@@ -82,10 +87,14 @@ LED_Matrix_Equalizer/
 ```
  INMP441 ──I2S──▶ I2sMicrophone ──float[512]──▶ SpectrumAnalyzer ──levels[32] 0..1──┐
                                                                                     ▼
- WS2812B ◀── LedDriver ◀── MatrixLayout (x,y→index) ◀── FrameBuffer ◀── BarVisualizer
+ WS2812B ◀── LedDriver ◀── MatrixLayout (x,y→index) ◀── FrameBuffer ◀── current Effect
+                                                     (Music: bars/mirror/waterfall/pulse,
+                                                      Animation: rainbow/plasma/fire/…)
 
- BOOT button ─▶ Debouncer ─▶ ModeManager ─▶ main loop picks: Equalizer / Rainbow / PanelTest / Off
- Wi-Fi ─▶ WifiConnection ─▶ OtaService ─▶ ModeManager.setOtaActive() → blue progress bar
+ BOOT button ─▶ Debouncer ──────────────────────────┐
+ USB serial  ─▶ LineReader ─▶ CommandProcessor ─────┼─▶ ModeManager (mode, effect, brightness, speed)
+ Wi-Fi ─▶ WebControl (/api/cmd) ─▶ CommandProcessor ┘
+ Wi-Fi ─▶ OtaService ─▶ ModeManager.setOtaActive() → blue progress bar
 ```
 
 **Rule for modularity:** only `src/main.cpp` and `test/embedded/*` include
@@ -123,13 +132,86 @@ Windows without Bonjour), use the device IP printed on the serial monitor:
 | `pio test -e esp32c3 -f embedded/test_microphone` | Mic test (make noise when asked) |
 | `pio test -e esp32c3 -f embedded/test_wifi_ota` | Wi-Fi + 60 s OTA window |
 | `pio test -e esp32c3 -f embedded/test_equalizer_pipeline` | Full mic→LED chain, reports fps |
+| `pio test -e esp32c3 -f embedded/test_image_wave` | The image alone, then the `image-wave` and `image-ripple` effects |
+| `LEDEQ_IMAGE=any.png pio test -e esp32c3 -f embedded/test_image_wave` | Same with your own image (`LEDEQ_IMAGE_FIT=contain\|cover\|stretch`; needs Pillow for system `python3`) |
 | `pio test -e esp32c3 --without-uploading --without-testing` | Compile-check all embedded tests |
+
+### Modes and effects
+
+| Mode | Effects |
+|---|---|
+| `music` (needs the mic) | `bars` (equaliser + peak dots), `mirror` (bass in the centre), `waterfall` (spectrogram), `pulse` (rings that grow with loudness) |
+| `animation` | `image-wave`, `image-ripple`, `image` (the logo, see below), `rainbow`, `plasma`, `fire`, `twinkle`, `rain`, `panel-test` (wiring check) |
+| `off` | all LEDs off |
+
+The board boots into `animation` → `image-wave` (`BOOT_MODE` in `config.h`),
+so it shows something even without a microphone. Brightness (0–255) and speed (1–10) apply
+to every effect.
+
+### Image (logo) effects
+
+`image`, `image-wave` and `image-ripple` show `include/image_data.h`. That file
+is regenerated before every `esp32c3` build from `resource/square-crop.jpg` by
+`tools/pio_image_hook.py` (needs Pillow for the system `python3`). The white
+background is removed, and the default logo is snapped to pure green
+`00ff00` and pure white `ffffff`. To show another image:
+
+```bash
+LEDEQ_IMAGE=~/pics/logo.png pio run -e esp32c3 -t upload           # keeps its colours
+LEDEQ_IMAGE=~/pics/logo.png LEDEQ_IMAGE_PALETTE=ff0000,ffffff pio run -e esp32c3 -t upload
+LEDEQ_IMAGE_FIT=cover ...                                          # contain | cover | stretch
+```
 
 ### Controls
 
-- **Short press on BOOT:** next mode (Equalizer → Rainbow → PanelTest → Off).
-- **Long press (1 s):** Off.
-- **During OTA:** a blue progress bar overrides whatever mode is running.
+**BOOT button**
+- **Short press:** next effect in the current mode (from `off`: switch on).
+- **Long press (1 s):** next mode (music → animation → off).
+
+**USB serial** (`pio device monitor`, 115200 baud). Type a command and press Enter:
+
+| Command | Does |
+|---|---|
+| `help`, `status`, `list` | show commands, current state, all effects |
+| `mode music` / `mode animation` / `mode off` / `mode next` | switch mode |
+| `effect fire` / `effect 3` | pick an effect by name or number (a name from another mode switches mode) |
+| `next` / `prev` | next / previous effect |
+| `brightness 80` (or `b 80`) | 0–255 |
+| `speed 7` (or `s 7`) | 1–10 |
+| `off` / `on` | blank the display / go back to the last mode |
+
+Replies start with `OK` or `ERR`.
+
+**Wi-Fi** (needs `include/secrets.h`): open `http://ledeq.local/` (or the IP
+from the serial log) for a control page with mode and effect buttons and
+brightness/speed sliders. Scripts can use the same commands over HTTP:
+
+```bash
+curl "http://ledeq.local/api/cmd?c=effect%20fire"   # -> OK mode=animation effect=fire ...
+curl "http://ledeq.local/api/status"                # -> JSON with the current state + all effects
+```
+
+**During OTA:** a blue progress bar overrides whatever mode is running.
+
+### Adding an effect
+
+1. Subclass `Effect` in `lib/Effects` (`name()`, `render()`, optional `reset()`).
+2. Add an instance to `musicEffects[]` or `animationEffects[]` in `src/main.cpp`.
+
+The button, serial commands and web page pick it up automatically.
+
+### On-board status LED (GPIO 8)
+
+| Pattern | Meaning |
+|---|---|
+| Solid on | Booting (`setup()` still running) |
+| Short blip every 2 s | Running, Wi-Fi connected |
+| 1 s on / 1 s off | Running, no Wi-Fi (display still works) |
+| Fast flicker | OTA update in progress |
+| N short blinks, then a pause | Init error N: 1 = LED driver, 2 = mic/I2S, 3 = DSP config |
+| Off / never lights | Firmware not running (crash loop or no power): check the serial log |
+
+The serial log prints the same error with its blink count.
 
 ---
 
@@ -138,13 +220,14 @@ Windows without Bonjour), use the device IP printed on the serial monitor:
 | Item | Status |
 |---|---|
 | Project skeleton, all modules, `main.cpp` integration | ✅ written |
-| Native unit tests | ✅ **38/38 passing** (`pio test -e native`) |
-| Firmware build `esp32c3` | ✅ compiles: RAM 14 %, Flash 62 % of one OTA slot |
-| Embedded tests | ✅ compile; ⬜ not yet run on hardware |
-| Anything on real hardware | ⬜ not yet verified |
+| Native unit tests | ✅ **74/74 passing** (`pio test -e native`) |
+| Firmware build `esp32c3` | ✅ compiles: RAM 14 %, Flash 86 % of one OTA slot |
+| Embedded tests | ✅ compile; ✅ `test_led_matrix` 5/5 on hardware; ⬜ others not yet run |
+| Anything on real hardware | ✅ LED matrix, USB serial commands; ⬜ status LED, mic, web page, Wi-Fi/OTA not yet verified |
 
-FastLED is pinned to **3.7.8** because 3.10.x fails to link with Arduino core
-2.0.x on the ESP32-C3.
+FastLED is pinned to **3.10.9**. The installed Arduino-ESP32 core is 3.3.x
+(ESP-IDF 5); FastLED 3.7.x uses the legacy RMT driver there and the board
+aborts at boot with `rmt(legacy): CONFLICT! driver_ng is not allowed`.
 
 ---
 
@@ -158,14 +241,15 @@ finish one before touching the next. Phase 7 is the only integration phase.
 - [x] Modular `lib/` structure + `config.h` + secrets handling
 - [ ] Confirm the exact board (Super Mini vs Lolin C3 Mini) and set `board =` accordingly
 - [ ] `cp include/secrets.example.h include/secrets.h` and fill it in
-- [ ] `git init` and make the first commit (`secrets.h` is already git-ignored)
-- [ ] First USB flash; confirm the serial log shows `=== LED Matrix Equalizer ===`
+- [x] `git init` and make the first commit (`secrets.h` is already git-ignored)
+- [x] First USB flash; confirm the serial log shows `=== LED Matrix Equalizer ===`
+- [ ] Check the on-board blue LED (GPIO 8) blinks 1 s on / 1 s off with no Wi-Fi (see "On-board status LED")
 
 ### Phase 1: LED matrix (`MatrixLayout`, `Graphics`, `LedDriver`)
 - [x] XY → index mapping (progressive/serpentine panels, panel chains, flips) + tests
 - [x] FrameBuffer + HSV + tests
 - [x] FastLED driver with power limit
-- [ ] Wire one panel, run `embedded/test_led_matrix`, then chain all 4
+- [x] Wire one panel, run `embedded/test_led_matrix`, then chain all 4 (5/5 passed with FastLED 3.10.9)
 - [ ] **Chain order:** in `test_physical_chain_order`, panels must light left → right
 - [ ] **Orientation:** the white dot walks left → right along the **top** row. If not, set `FLIP_X`/`FLIP_Y`/`PANEL_SERPENTINE` in `config.h`
 - [ ] Verify there's no flicker at full brightness on the real supply; add a level shifter if needed
@@ -196,14 +280,19 @@ finish one before touching the next. Phase 7 is the only integration phase.
 - [x] Bar renderer with green → red gradient, peak dots with hold and fall
 - [x] Rainbow, panel-identify and progress-bar patterns + tests
 - [ ] Look at it on real panels and adjust colours, peak hold and fall speed
-- [ ] (Optional) More visualizer styles: mirrored bars, center-out, waterfall/spectrogram, VU meter
+- [x] More visualizer styles: mirrored bars, waterfall/spectrogram, pulse (`lib/Effects`) + tests
+- [x] Animation effects: rainbow, plasma, fire, twinkle, rain, panel-test + tests
+- [x] Image effects (image, image-wave, image-ripple) from any picture via `tools/image_to_header.py` + tests
+- [ ] Look at every effect on the real panels and tune colours/speeds
 - [ ] (Optional) Colour palettes selectable at runtime
 
 ### Phase 5: Modes & input (`ModeManager`, `Button`)
 - [x] Mode state machine with OTA override + tests
+- [x] Music / Animation / Off modes, effect per mode, brightness + speed + tests
+- [x] Text commands over USB serial (`lib/Commands`) + tests; verified on hardware
 - [x] Debouncer with short and long press, millis() wraparound safe + tests
-- [ ] Check the BOOT button on GPIO 9 cycles modes on hardware
-- [ ] Save the last mode in NVS (`Preferences`) so it survives a reboot
+- [ ] Check the BOOT button on GPIO 9 on hardware (short = next effect, long = next mode)
+- [ ] Save mode, effects, brightness and speed in NVS (`Preferences`) so they survive a reboot
 - [ ] (Optional) Brightness control via long press, or a second button
 
 ### Phase 6: Connectivity & OTA (`Connectivity`)
@@ -215,7 +304,9 @@ finish one before touching the next. Phase 7 is the only integration phase.
 - [ ] Do a real OTA of the main firmware and confirm it reboots into the new build
 - [ ] Test a failed or interrupted OTA (pull power, wrong password): the device must keep running the old firmware
 - [ ] (Optional) Wi-Fi provisioning via an AP/captive portal instead of a hard-coded `secrets.h`
-- [ ] (Optional) Web UI for mode, brightness and sensitivity, plus HTTP firmware upload
+- [x] Web control page + `/api/cmd` and `/api/status` (`lib/WebControl`)
+- [ ] Open the web page on a phone once `secrets.h` is set up and try every control
+- [ ] (Optional) Mic sensitivity control on the web page, plus HTTP firmware upload
 
 ### Phase 7: Integration (`src/main.cpp`)
 - [x] Everything wired together; the loop runs at ~30 fps, paced by the mic block (32 ms)
